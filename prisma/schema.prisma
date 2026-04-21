@@ -1,13 +1,230 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ComplexityLevel {
+  low
+  medium
+  high
+}
+
+enum ProjectStatus {
+  draft
+  ready_for_review
+  archived
+}
+
+enum TeamLevel {
+  junior
+  mid
+  senior
+  lead
+}
+
+enum TaskPriority {
+  low
+  medium
+  high
+}
+
+enum RowType {
+  phase
+  task
+  subtask
+  screen
+  flow
+  note
+}
+
+enum EstimateSource {
+  template
+  ai
+  manual
+  historical
+}
+
+enum AssumptionCategory {
+  scope
+  dependency
+  client
+  design
+  engineering
+  timeline
+}
+
+enum ConfidenceLevel {
+  low
+  medium
+  high
+}
+
+model Project {
+  id                    String            @id @default(cuid())
+  name                  String
+  clientName            String
+  brief                 String            @default("")
+  projectType           String
+  platformType          String
+  complexityLevel       ComplexityLevel
+  stakeholderComplexity ComplexityLevel
+  designMaturity        ComplexityLevel
+  status                ProjectStatus     @default(draft)
+  selectedPhaseKeys     Json?
+  confidence            ConfidenceLevel   @default(low)
+  summaryNotes          String            @default("")
+  outOfScopeJson        Json?
+  generatedMeta         Json?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  teamMembers           TeamMember[]
+  tasks                 ProjectTask[]
+  flows                 Flow[]
+  screens               Screen[]
+  assumptions           Assumption[]
+  outOfScopeRows        OutOfScopeRow[]
+}
+
+model TeamMember {
+  id               String    @id @default(cuid())
+  projectId        String
+  name             String
+  role             String
+  level            TeamLevel
+  allocationPercent Int
+  hourlyCapacity   Int
+  efficiencyFactor Float
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  project          Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Phase {
+  id     String @id @default(cuid())
+  key    String @unique
+  label  String
+  order  Int
+}
+
+model TaskTemplate {
+  id                     String   @id @default(cuid())
+  phaseKey               String
+  title                  String
+  description            String
+  defaultDeliverable     String
+  defaultHoursMin        Int
+  defaultHoursMax        Int
+  defaultHours           Int
+  defaultTshirtSize      String
+  requiresFlowBreakdown  Boolean  @default(false)
+  requiresScreenBreakdown Boolean @default(false)
+  order                  Int
+}
+
+model ProjectTask {
+  id                String         @id @default(cuid())
+  projectId         String
+  phaseKey          String
+  parentTaskId      String?
+  flowId            String?
+  screenId          String?
+  code              String
+  title             String
+  deliverable       String         @default("")
+  notes             String         @default("")
+  assumptions       String         @default("")
+  isIncluded        Boolean        @default(true)
+  isCustom          Boolean        @default(false)
+  estimatedHours    Float          @default(0)
+  adjustedHours     Float          @default(0)
+  finalHours        Float          @default(0)
+  manualHours       Float?
+  priority          TaskPriority   @default(medium)
+  order             Int
+  rowType           RowType
+  source            EstimateSource @default(template)
+  tshirtSize        String         @default("M")
+  assignedTeamJson  Json?
+  isLocked          Boolean        @default(false)
+  isReviewed        Boolean        @default(false)
+  metadata          Json?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  project           Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parentTask        ProjectTask?   @relation("TaskChildren", fields: [parentTaskId], references: [id], onDelete: SetNull)
+  children          ProjectTask[]  @relation("TaskChildren")
+}
+
+model Flow {
+  id                 String          @id @default(cuid())
+  projectId          String
+  name               String
+  complexity         ComplexityLevel
+  screenCountEstimate Int
+  order              Int
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  project            Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  screens            Screen[]
+}
+
+model Screen {
+  id         String          @id @default(cuid())
+  projectId  String
+  flowId     String?
+  name       String
+  complexity ComplexityLevel
+  order      Int
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  project    Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  flow       Flow?           @relation(fields: [flowId], references: [id], onDelete: SetNull)
+}
+
+model HistoricalEstimate {
+  id                      String          @id @default(cuid())
+  title                   String
+  projectType             String
+  platformType            String
+  complexityLevel         ComplexityLevel
+  teamShapeSummary        String
+  selectedPhaseKeys       Json?
+  structuredJson          Json
+  actualVsEstimatedDelta  Float?
+  createdAt               DateTime        @default(now())
+}
+
+model Assumption {
+  id         String              @id @default(cuid())
+  projectId  String
+  text       String
+  category   AssumptionCategory
+  order      Int
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+  project    Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model OutOfScopeRow {
+  id         String   @id @default(cuid())
+  projectId  String
+  title      String
+  notes      String   @default("")
+  order      Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model ExportPreset {
+  id                 String   @id @default(cuid())
+  name               String   @unique
+  workbookSchemaJson Json
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
